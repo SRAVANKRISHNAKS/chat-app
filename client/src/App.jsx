@@ -1,10 +1,12 @@
 import { useContext } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+
 import Login from "../pages/Login";
 import Register from "../pages/Register";
 import ProtectedRoute from "../components/ProtectedRoute";
 import Chat from "../pages/Chat";
 import { ToastContainer } from 'react-toastify';
+import AuthContext from "../context/AuthContext";
 
 
 function App() {
@@ -14,13 +16,10 @@ function App() {
     <>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Login />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/" element={<Register />} />
           <Route path="/chat" element={
-            <ProtectedRoute
-              user={ user }
-            >
+            <ProtectedRoute user = { user }>
               <Chat />
             </ProtectedRoute>
           } />
@@ -29,7 +28,7 @@ function App() {
 
       <ToastContainer
         position="top-right"
-        autoclose={3000}
+        autoClose={3000}
       ></ToastContainer>
     </>
   )

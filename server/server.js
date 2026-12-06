@@ -6,11 +6,10 @@ import http from 'http';
 import authRoutes from './routes/AuthRoutes.js';
 import messageRoutes from './routes/MessageRoutes.js';
 
-import { server } from 'socket.io';
+import { Server } from 'socket.io';
 import connectDB from './config/db.js';
 
 dotenv.config();
-
 connectDB();
 
 const app = express();
@@ -28,7 +27,6 @@ app.use(cors());
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);
-
 app.use("/api/messages", messageRoutes);
 
 const users = {};
@@ -39,7 +37,7 @@ io.on("connection", (socket) => {
   socket.on("join", (userId) => {
     users[userId] = socket.id;
     io.emit("userOnline", userId)
-  });
+   });
 
   socket.on("typing", (receiverId) => {
     const socketId = users[receiverId];
@@ -49,17 +47,12 @@ io.on("connection", (socket) => {
   });
 
   socket.on("sendMessage", (data) => {
-    const {
-      receiverId,
-      message,
-    } = data;
+    const { receiverId, message } = data;
 
-    const receiverSocket =
-      users[receiverId];
+    const receiverSocket = users[receiverId];
 
     if (receiverSocket) {
-      io.to(receiverSocket)
-      .emit(
+      io.to(receiverSocket).emit(
         "receiveMessage",
         message
       );

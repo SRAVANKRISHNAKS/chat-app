@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
 
-export const AuthContext = createContext();
+const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [ user, setUser ] = useState(null);
@@ -14,8 +14,8 @@ export const AuthProvider = ({ children }) => {
       const token = localStorage.getItem("token");
 
       if (!token) {
-        return;
-        toast.error('No token')
+        toast.error('No token');
+        return
       }
 
       try {
@@ -23,11 +23,16 @@ export const AuthProvider = ({ children }) => {
 
         setUser(res.data);
       } catch (error) {
+        toast.error(
+          error?.response?.data?.message || 'An error occured'
+        )
         localStorage.removeItem("token");
       }
     }
     getProfile();
   }, []);
+
+  
 
   return (
     <AuthContext.Provider value={{ user, setUser }}>
@@ -35,3 +40,4 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   )
 }
+export default AuthContext;

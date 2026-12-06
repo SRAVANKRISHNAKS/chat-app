@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import API from "../services/api.js";
 import socket from '../src/socket.js';
+import AuthContext from "../context/AuthContext.jsx";
 
 export default function Chat () {
 
@@ -10,6 +11,11 @@ export default function Chat () {
   const [ typing, setTyping ] = useState(false);
 
   const { user } = useContext(AuthContext);
+  const [ selectedUser, setSelectedUser ] = useState(null);
+
+  useEffect(() => {
+    getUsers();
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -18,13 +24,27 @@ export default function Chat () {
   }, [user]);
 
   useEffect(() => {
-    socket.on("receiveMessage", (newMessage) => {
-      setMessages((prev) => [ ...prev, newMessage ]);
-    });
-    return () => {
-      socket.off("receiveMessage");
+
+    const handleReceiveMessage = (newMessage) => {
+
+      const senderId = newMessage.sender?._id || newMessage.sender;
+
+      if (
+        selectedUser &&
+        String(senderId) === String(selectedUser._id)
+      ) {
+        setMessages((prev) => [...prev, newMessage]);
+      }
+
     };
-  }, []);
+
+    socket.on("receiveMessage", handleReceiveMessage);
+
+    return () => {
+      socket.off("receiveMessage", handleReceiveMessage);
+    };
+
+  }, [selectedUser]);
 
   useEffect(() => {
     socket.on("userOnline", (userId) => {
@@ -48,134 +68,234 @@ export default function Chat () {
   }, []);
 
   const getUsers = async () => {
-    const res = await API.get("/auth/users");
+    try {
 
-    setUsers(res.data);
-  }
+      const res = await API.get("/auth/users");
+
+      setUsers(res.data);
+
+    } catch (error) {
+      console.log(error);
+    }
+  };
 
   const getMessages = async (userId) => {
-    const res = API.get(`/messages/${userId}`);
+    try {
+      const res = await API.get(`/messages/${userId}`);
 
-    setMessages(res.data);
+      setMessages(res.data);
+    } catch (error) {
+      console.log(error)
+    }
   }
 
-  const sendMessage = async (userId) => {
-    await API.post('/messages', {
-      receiver: selectedUser,
-      text: message
-    });
+  const handleSend = async (e) => {
+    e.preventDefault();
 
-    const handleSend = async (e) => {
-      e.preventDefault();
+    if (!selectedUser || !message.trim()) {
+      return;
+    }
 
+    try {
       const res = await API.post('/messages', {
         receiver: selectedUser._id,
-        text: message
+        text: message.trim()
       });
 
-      socket.emit("sendMessage",{
+      socket.emit("sendMessage", {
         receiverId: selectedUser._id,
         message: res.data
       });
 
-      setMessages([
-        ...messages,
+      setMessages((prev) => [
+        ...prev,
         res.data
       ]);
+
       setMessage("");
+
+    } catch (error) {
+      console.log(error);
     }
-  }
+  };
 
   return (
-    <div className="container-fluid">
-      <div
-      className="row"
+  <div className="container-fluid p-0">
+    <div
+      className="row g-0"
       style={{ height: "100vh" }}
-      >
-        {/* Sidebar */}
-        <div className="col-3 border-end">
-          <h4 className="mt-3">
-            Chats
+    >
+      <div className="col-12 col-md-3 border-end bg-light">
+        <div className="p-3 border-bottom bg-white">
+          <h4 className="fw-bold mb-0">
+            💬 Chats
           </h4>
-          {
-            users.map((user) => (
-              <div
-                key={user._id}
-                className="
-                p-3
-                border-bottom
-                cursor-pointer
-                "
-              >
-                {user.username}
-              </div>
-            ))
-          }
         </div>
-        {/* Chat Area */}
-        <div className="col-9 d-flex flex-column">
-          {/* Messages */}
-          <div
-          className="flex-grow-1 p-3"
-          style={{
-            overflowY:"auto"
-          }}
-          >
-            {
-              messages.map((msg) => (
+        <div>
+          {users.map((user) => (
+            <div
+              key={user._id}
+              className={`p-3 border-bottom ${
+                selectedUser?._id === user._id
+                  ? "bg-primary text-white"
+                  : "bg-white"
+              }`}
+              style={{ cursor: "pointer" }}
+              onClick={() => {
+                setSelectedUser(user);
+                getMessages(user._id);
+              }}
+            >
+              <div className="d-flex align-items-center">
                 <div
-                  key={msg._id}
-                  className={`
-                  d-flex
-                  ${
-                    msg.sender === "me"
-                    ? "justify-content-end"
-                    : "justify-content-start"
-                  }
-                  mb-3
-                  `}
+                  className={`rounded-circle d-flex align-items-center justify-content-center me-3 ${
+                    selectedUser?._id === user._id
+                      ? "bg-white text-primary"
+                      : "bg-primary text-white"
+                  }`}
+                  style={{
+                    width: "40px",
+                    height: "40px"
+                  }}
                 >
-                  <div
-                    className="p-2 border rounded"
-                  >
-                    {msg.text}
-                  </div>
+                  {user.username
+                    ?.charAt(0)
+                    .toUpperCase()}
                 </div>
-              ))
-            }
-          </div>
-          {/* Input */}
-          <form
-          className="p-3 border-top"
-          >
-            <div className="d-flex">
-              {
-                typing &&
-                <p className="text-muted">
-                  Typing...
-                </p>
-              }
-
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Type a message..."
-                value={message}
-                onChange={(e)=>{
-                  setMessage(e.target.value);
-                  socket.emit("typing", selectedUser._id);
-                }}
-              />
-              <button
-                className="btn btn-primary ms-2"
-                onClick={sendMessage}
-              >
-                Send
-              </button>
+                <div>
+                  <div className="fw-semibold">
+                    {user.username}
+                  </div>
+                  <small
+                    className={
+                      selectedUser?._id === user._id
+                        ? "text-white-50"
+                        : "text-muted"
+                    }
+                  >
+                    Online
+                  </small>
+                </div>
+              </div>
             </div>
-          </form>
+          ))}
         </div>
       </div>
+      <div className="col-12 col-md-9 d-flex flex-column">
+        <div className="p-3 border-bottom bg-white">
+          <div className="d-flex align-items-center">
+            <div
+              className="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3"
+              style={{
+                width: "42px",
+                height: "42px"
+              }}
+            >
+              {selectedUser?.username
+                ?.charAt(0)
+                .toUpperCase()}
+            </div>
+
+            <div>
+              <h5 className="mb-0 fw-semibold">
+                {selectedUser?.username || "Select a chat"}
+              </h5>
+
+              {selectedUser && (
+                <small className="text-success">
+                  ● Online
+                </small>
+              )}
+            </div>
+          </div>
+        </div>
+        <div
+          className="flex-grow-1 p-4"
+          style={{
+            overflowY: "auto",
+            backgroundColor: "#f5f7fb"
+          }}
+        >
+          {messages.length === 0 ? (
+            <div className="h-100 d-flex align-items-center justify-content-center">
+              <div className="text-center text-muted">
+                <div style={{ fontSize: "45px" }}>
+                  💬
+                </div>
+
+                <h5 className="mt-2">
+                  No messages yet
+                </h5>
+
+                <p className="mb-0">
+                  Start a conversation!
+                </p>
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <div
+                key={msg._id}
+                className={`d-flex mb-3 ${
+                  msg.sender?._id === user._id
+                    ? "justify-content-end"
+                    : "justify-content-start"
+                }`}
+              >
+                <div
+                  className={`px-3 py-2 rounded-4 shadow-sm ${
+                    msg.sender === user._id
+                      ? "bg-primary text-white"
+                      : "bg-white"
+                  }`}
+                  style={{
+                    maxWidth: "70%"
+                  }}
+                >
+                  {msg.text}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <form
+          className="p-3 border-top bg-white"
+          onSubmit={handleSend}
+        >
+          {typing && (
+            <div className="text-muted small mb-2">
+              Typing...
+            </div>
+          )}
+
+          <div className="d-flex">
+
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Type a message..."
+              value={message}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                if (selectedUser) {
+                  socket.emit(
+                    "typing",
+                    selectedUser._id
+                  );
+                }
+              }}
+            />
+
+            <button
+              type="submit"
+              className="btn btn-primary ms-2 px-4"
+            >
+              Send
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
-  );
+  </div>
+);
 }
